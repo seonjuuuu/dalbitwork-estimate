@@ -4,7 +4,7 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import * as db from "./db";
 import type { DocumentItemRow, OptionalItemRow } from "../drizzle/schema";
-import { generateEstimateDraft, generateSiteStructure, classifyIntakeFormFields, suggestAdditionalIntakeQuestions, generateClientRequestChecklist, generateEmailDraft, generateSmsDraft, generateQuickEstimateReply } from "./ai";
+import { generateEstimateDraft, generateSiteStructure, classifyIntakeFormFields, suggestAdditionalIntakeQuestions, generateClientRequestChecklist, generateEmailDraft, generateSmsDraft, generateQuickEstimateReply, generateModificationEstimate } from "./ai";
 import { notifyUser } from "./push";
 import { checkNewClientEmails } from "./gmailWatcher";
 import { sendMail, sendHktbMail, buildEmailHtml, APP_BASE_URL, PUBLIC_FORM_BASE_URL } from "./mailer";
@@ -911,6 +911,13 @@ export const appRouter = router({
             category: i.category,
           }))
         );
+      }),
+
+    /** 기존 홈페이지 수정 요청사항을 내부 단가 정책에 따라 분석해 수정견적 금액을 산정 */
+    draftModificationEstimate: protectedProcedure
+      .input(z.object({ requestText: z.string().min(1) }))
+      .mutation(async ({ input }) => {
+        return generateModificationEstimate(input.requestText);
       }),
 
     /** 문의 내용을 분석해 제안서/견적서 초안(프로젝트 정보·품목·참고사항)을 생성 */

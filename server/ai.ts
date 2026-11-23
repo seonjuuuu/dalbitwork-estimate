@@ -572,3 +572,104 @@ ${input.purpose}`,
   }
   return response.parsed_output;
 }
+
+const modificationEstimateSchema = z.object({
+  recommendedTotal: z.number().int().describe("권장 총견적 금액(원). 숫자만."),
+  lineItems: z
+    .array(
+      z.object({
+        task: z.string().describe("작업 내용"),
+        amount: z.number().int().nullable().describe("이 작업의 금액(원). 다른 작업에 묶여 별도 금액 없이 포함된 경우 null"),
+        reason: z.string().describe("이 금액(또는 '포함' 처리) 산정 이유. 간결하게 한 문장 이내."),
+      })
+    )
+    .describe("작업별 산정표"),
+  explanation: z.string().describe("해당 총견적으로 판단한 핵심 이유 1~2문장"),
+  assumptions: z.array(z.string()).describe("요청 내용이 모호해서 가정하고 산정한 내용 목록. 모호한 부분이 없으면 빈 배열."),
+});
+
+export type ModificationEstimateResult = z.infer<typeof modificationEstimateSchema>;
+
+const MODIFICATION_PRICING_POLICY = `[기본 수정 단가]
+
+1. 텍스트·금액·연락처 수정
+- 1~3곳: 10,000원
+- 4~7곳: 20,000원
+- 8~15곳: 30,000원
+- 그 이상: 작업량과 난이도에 따라 30,000원 이상으로 산정
+- 기존 디자인 안에서 문구를 삭제하거나 추가하는 작업도 이 기준에 포함
+
+2. 기존 이미지 단순 교체
+- 1~3장: 10,000원부터
+- 이미지 제작이나 별도 편집이 필요하면 추가 작업으로 판단
+
+3. 버튼·링크 수정 및 연결
+- 단독 요청: 10,000원부터
+- 다른 수정 작업과 함께 요청된 간단한 링크 연결은 전체 견적에 포함할 수 있음
+
+4. 디자인·레이아웃 작업
+- 새로운 안내 박스, 강조 영역, 섹션 구성 등은 작업량에 따라 별도 산정
+- 아래 기존 견적 사례를 참고해 금액 수준을 맞출 것
+
+[기존 견적 사례]
+
+사례 1.
+- 여러 곳의 금액 변경
+- 기존 문구 삭제 및 신규 문구 추가
+- 여러 섹션에 걸쳐 10곳 이상 수정
+→ 전체 견적: 30,000원
+
+사례 2.
+- 책임보장 문구 추가 및 강조 디자인 적용
+- '1350' 하단에 1차·2차 출국 안내 문구 및 박스 추가
+- 네이버 링크 연결
+→ 세 가지 작업을 모두 포함한 전체 견적: 50,000원
+
+[금액 산정 원칙]
+
+- 요청 문장의 개수보다 실제 수정 위치, 작업량, 디자인 변경 정도를 기준으로 판단한다.
+- 기존 디자인을 활용할 수 있다면 그에 맞게 비용을 낮춰 산정한다.
+- 하나의 박스를 만들면서 들어가는 문구와 디자인은 하나의 작업으로 묶어 중복 계산하지 않는다.
+- 소규모 작업 여러 개를 함께 진행할 때는 항목별 최소 비용을 무조건 합산하지 말고 전체 작업량으로 판단한다.
+- 기존 사례와 비슷한 작업은 비슷한 금액으로 제안한다.
+- 고객이 요청하지 않은 작업이나 비용은 추가하지 않는다.
+- 요청이 조금 모호하면 가정을 짧게 밝히고 가견적을 제시한다.
+- 새 페이지 제작이나 복잡한 기능 개발처럼 기존 기준으로 판단하기 어려운 작업은 assumptions에 "확인이 필요합니다"라고 남기고, 그 부분을 제외한 나머지만 산정한다.
+- 부가세나 결제 조건은 반영하지 않는다.`;
+
+/** 고객의 홈페이지 수정 요청사항을 내부 단가 정책에 따라 분석해 수정견적 금액을 산정 */
+export async function generateModificationEstimate(requestText: string): Promise<ModificationEstimateResult> {
+  const response = await getClient().messages.parse({
+    model: "claude-opus-4-8",
+    max_tokens: 2048,
+    output_config: {
+      format: zodOutputFormat(modificationEstimateSchema),
+    },
+    messages: [
+      {
+        role: "user",
+        content: `당신은 웹 에이전시 "달빛워크"에서 기존 홈페이지의 "수정 요청"에 대한 견적을 산정하는 담당자입니다.
+아래 "단가 정책"을 반드시 준수해서 "고객 수정 요청사항"에 대한 견적을 산정하세요.
+
+${MODIFICATION_PRICING_POLICY}
+
+# 답변 지침
+- lineItems는 실제 작업 단위로 묶어서 구성하세요. 하나의 묶음으로 처리한 작업은 amount를 null로 하고 reason에 "~에 포함"처럼 남기세요.
+- recommendedTotal은 lineItems의 amount(null 제외) 합계와 반드시 일치해야 합니다.
+- explanation에는 이 금액으로 판단한 핵심 이유를 1~2문장으로 작성하세요.
+- 요청이 모호한 부분이 있으면 assumptions에 짧게 가정을 남기세요.
+
+# 고객 수정 요청사항
+${requestText}`,
+      },
+    ],
+  });
+
+  if (response.stop_reason === "refusal") {
+    throw new Error("AI가 이 요청을 처리할 수 없습니다. 요청 내용을 확인해주세요.");
+  }
+  if (!response.parsed_output) {
+    throw new Error("AI 응답을 해석하지 못했습니다. 다시 시도해주세요.");
+  }
+  return response.parsed_output;
+}

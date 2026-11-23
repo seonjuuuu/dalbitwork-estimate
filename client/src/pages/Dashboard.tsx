@@ -9,6 +9,7 @@ import TodayBriefCard from '@/components/TodayBriefCard';
 import ReceivedMailCard from '@/components/ReceivedMailCard';
 import HomepageConsultationCard from '@/components/HomepageConsultationCard';
 import QuickEstimateReplyDialog from '@/components/QuickEstimateReplyDialog';
+import AIModificationEstimateDialog from '@/components/AIModificationEstimateDialog';
 import { Button } from '@/components/ui/button';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -117,6 +118,7 @@ export default function Dashboard() {
   const { data: allClients = [], isLoading: isLoadingAllClients } = trpc.clients.list.useQuery(undefined, { enabled: !!expandedStatus });
   const [expandedCard, setExpandedCard] = useState<'contract' | 'consulting' | 'unpaid' | null>(null);
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
+  const [modificationEstimateOpen, setModificationEstimateOpen] = useState(false);
 
   // 자정이 지나면 "이번 달" 데이터를 자동으로 새로고침 (탭을 켜둔 채로 날짜가 바뀌어도 반영)
   useEffect(() => {
@@ -175,10 +177,16 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold text-foreground">대시보드</h1>
           <p className="text-sm text-muted-foreground mt-1">{now.getFullYear()}년 {monthLabel} 현황</p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => setQuickReplyOpen(true)} className="gap-1.5">
-          <Sparkles className="w-3.5 h-3.5" />
-          빠른 견적 문의 답장
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setModificationEstimateOpen(true)} className="gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            AI 수정견적
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setQuickReplyOpen(true)} className="gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            빠른 견적 문의 답장
+          </Button>
+        </div>
       </div>
 
       {/* 홈페이지 및 트래킹 바로가기 */}
@@ -221,6 +229,7 @@ export default function Dashboard() {
       </div>
 
       <QuickEstimateReplyDialog isOpen={quickReplyOpen} onClose={() => setQuickReplyOpen(false)} />
+      <AIModificationEstimateDialog isOpen={modificationEstimateOpen} onClose={() => setModificationEstimateOpen(false)} />
 
       {/* 오늘의 할 일 및 일정 */}
       <TodayBriefCard />
