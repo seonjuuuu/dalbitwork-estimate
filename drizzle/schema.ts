@@ -105,6 +105,7 @@ export interface DocumentItemRow {
   originalPrice: string;
   discountPrice: string;
   discountAmount?: string;
+  kind?: "section";
 }
 
 export interface SiteStructureEntry {

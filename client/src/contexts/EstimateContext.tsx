@@ -42,7 +42,7 @@ export interface EstimateDraft {
   projectName?: string;
   platform?: string;
   businessType?: string;
-  items?: { name: string; quantity: string; unitPrice?: string; originalPrice: string; discountPrice?: string; discountAmount?: string }[];
+  items?: { name: string; quantity: string; unitPrice?: string; originalPrice: string; discountPrice?: string; discountAmount?: string; kind?: 'section' }[];
   optionalItems?: { name: string; description?: string; quantity?: string; price?: string; payer?: string }[];
   notes?: string[];
 }
@@ -58,7 +58,7 @@ function dbDocToLocal(doc: {
   projectName: string;
   platform: string;
   date: string;
-  items: { id: string; name: string; quantity: string; unitPrice?: string; originalPrice: string; discountPrice: string; discountAmount?: string }[];
+  items: { id: string; name: string; quantity: string; unitPrice?: string; originalPrice: string; discountPrice: string; discountAmount?: string; kind?: 'section' }[];
   notes: string[];
   notesMode: "list" | "freeform";
   freeformNotes: string | null;
@@ -95,6 +95,7 @@ function dbDocToLocal(doc: {
       originalPrice: item.originalPrice || '',
       discountPrice: item.discountPrice || '',
       discountAmount: item.discountAmount || '',
+      ...(item.kind === 'section' && { kind: 'section' as const }),
     })),
     notes: doc.notes || [],
     notesMode: (doc.notesMode as NotesMode) || 'list',
@@ -209,6 +210,7 @@ export function EstimateProvider({ children }: { children: ReactNode }) {
         originalPrice: item.originalPrice,
         discountPrice: item.discountPrice || '',
         discountAmount: item.discountAmount || '',
+        ...(item.kind === 'section' && { kind: 'section' as const }),
       })),
       notes: draft.notes && draft.notes.length > 0 ? draft.notes : [...template.notes],
       notesMode: 'list',
@@ -245,6 +247,7 @@ export function EstimateProvider({ children }: { children: ReactNode }) {
           originalPrice: item.originalPrice,
           discountPrice: item.discountPrice,
           discountAmount: item.discountAmount || '',
+          ...(item.kind === 'section' && { kind: 'section' as const }),
         })),
         optionalItems: (currentDoc.optionalItems || []).map((item) => ({
           id: item.id,

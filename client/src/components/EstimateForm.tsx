@@ -18,7 +18,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { nanoid } from 'nanoid';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Plus, Trash2, Save, GripVertical, Tag, StickyNote, Loader2, BookOpen, BookmarkPlus, Download, Replace, List, FileText, Variable, Boxes, Gift, Copy } from 'lucide-react';
+import { Plus, Trash2, Save, GripVertical, Tag, StickyNote, Loader2, BookOpen, BookmarkPlus, Download, Replace, List, FileText, Variable, Boxes, Gift, Copy, Heading } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import ServiceItemPicker from '@/components/ServiceItemPicker';
@@ -53,7 +53,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { getDocTypeLabel, autoFormatNumber, parseAmount, calcTotalOriginal, calcTotalFinal, calcTotalDiscount, hasAnyDiscount } from '@/lib/types';
+import { getDocTypeLabel, autoFormatNumber, parseAmount, calcTotalOriginal, calcTotalFinal, calcTotalDiscount, hasAnyDiscount, isSectionItem, calcSectionSubtotals } from '@/lib/types';
 import { formatPhone } from '@/lib/utils';
 
 // 숫자 입력 핸들러 - 입력 시 자동 콤마
@@ -596,6 +596,17 @@ export default function EstimateForm() {
     if (oldIndex !== -1 && newIndex !== -1) reorderItems(oldIndex, newIndex);
   };
 
+  // 여러 건을 한 문서로 묶을 때 프로젝트를 구분하는 섹션 제목 행 추가 (금액 없음, 합계에 영향 없음)
+  const handleAddSection = () => {
+    setCurrentDoc((prev) => {
+      const sectionCount = prev.items.filter(isSectionItem).length;
+      return {
+        ...prev,
+        items: [...prev.items, { id: nanoid(), kind: 'section', name: `${sectionCount + 1}. `, quantity: '', unitPrice: '', originalPrice: '', discountPrice: '', discountAmount: '' }],
+      };
+    });
+  };
+
   const handleAddServiceItem = (item: { name: string; unitPrice: string; originalPrice: string }) => {
     setCurrentDoc((prev) => ({
       ...prev,
@@ -658,6 +669,7 @@ export default function EstimateForm() {
   const totalFinal = calcTotalFinal(currentDoc.items);
   const totalDiscount = calcTotalDiscount(currentDoc.items);
   const showDiscount = hasAnyDiscount(currentDoc.items);
+  const sectionSubtotals = calcSectionSubtotals(currentDoc.items);
   const discountPercent = totalOriginal > 0 ? Math.round((totalDiscount / totalOriginal) * 100) : 0;
 
   // 추가 할인 계산 (currentDoc 기반)
@@ -1067,6 +1079,10 @@ export default function EstimateForm() {
               <Plus className="w-3.5 h-3.5" />
               직접 추가
             </Button>
+            <Button variant="outline" size="sm" onClick={handleAddSection} className="text-xs gap-1.5" title="여러 건을 한 문서로 묶을 때 프로젝트별로 항목을 나눕니다">
+              <Heading className="w-3.5 h-3.5" />
+              섹션 추가
+            </Button>
           </div>
         </div>
 
@@ -1090,7 +1106,33 @@ export default function EstimateForm() {
         <div className="space-y-2">
           {currentDoc.items.map((item) => (
             <SortableItemRow key={item.id} id={item.id}>
-              {(dragHandleProps) => (
+              {(dragHandleProps) => isSectionItem(item) ? (
+            <div className="flex items-center gap-1.5 group min-w-[760px] pt-3 pb-1 border-b-2 border-primary/40">
+              <button
+                {...dragHandleProps}
+                className="cursor-grab active:cursor-grabbing text-muted-foreground/40 hover:text-muted-foreground transition-colors touch-none"
+                tabIndex={-1}
+              >
+                <GripVertical className="w-3.5 h-3.5" />
+              </button>
+              <Input
+                value={item.name}
+                onChange={(e) => updateItem(item.id, 'name', e.target.value)}
+                placeholder="섹션 제목 (예: 1. 비아크리트 홈페이지 리뉴얼)"
+                className="text-sm font-semibold bg-background h-9 flex-1"
+              />
+              <span className="text-xs text-muted-foreground whitespace-nowrap px-2">
+                소계 <span className="font-semibold text-foreground amount">{(sectionSubtotals.get(item.id) || 0).toLocaleString('ko-KR')}</span>원
+              </span>
+              <button
+                onClick={() => removeItem(item.id)}
+                title="섹션 제목 삭제 (항목은 유지)"
+                className="w-8 h-8 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100 transition-all"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+              ) : (
             <div
               className="grid grid-cols-[16px_1.5fr_0.7fr_0.7fr_0.8fr_0.8fr_0.8fr_auto] gap-1.5 items-center group min-w-[760px]"
             >

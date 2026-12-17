@@ -100,8 +100,8 @@ export default function CopyFromDocumentDialog({ open, onClose, onCopied }: Prop
                   )}
                   <div className="flex items-center gap-3 mt-1">
                     <span className="text-xs text-muted-foreground">{formatDate(doc.updatedAt ?? undefined)}</span>
-                    {doc.items.length > 0 && (
-                      <span className="text-xs text-muted-foreground">항목 {doc.items.length}개</span>
+                    {doc.items.some(i => i.kind !== 'section') && (
+                      <span className="text-xs text-muted-foreground">항목 {doc.items.filter(i => i.kind !== 'section').length}개</span>
                     )}
                     {doc.totalMin > 0 && (
                       <span className="text-xs font-medium text-foreground">{formatAmount(doc.totalMin)}</span>

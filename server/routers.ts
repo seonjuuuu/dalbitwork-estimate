@@ -20,6 +20,7 @@ const documentItemSchema = z.object({
   discountPrice: z.string(),
   discountAmount: z.string().optional().default(''),
   unitPrice: z.string().optional().default(''),
+  kind: z.literal('section').optional(),
 });
 
 // Zod schema for optional-item validation (선택사항, excluded from the total)
@@ -953,6 +954,7 @@ export const appRouter = router({
             originalPrice: ci.lineTotal.toLocaleString("ko-KR"),
             discountPrice: "",
             discountAmount: "",
+            sectionTitle: ci.sectionTitle.trim(),
           };
         });
         const catalogItems = isCustomMode ? [] : draft.items
@@ -968,10 +970,26 @@ export const appRouter = router({
               originalPrice: total.toLocaleString("ko-KR"),
               discountPrice: "",
               discountAmount: "",
+              sectionTitle: di.sectionTitle.trim(),
             };
           })
           .filter((x): x is NonNullable<typeof x> => x !== null);
-        const items = isCustomMode ? customItems : catalogItems;
+
+        // 별도 프로젝트가 2건 이상이면 프로젝트별 섹션 제목 행을 끼워 넣어 한 문서 안에서 구분 (섹션 행은 금액 없음)
+        const flatItems = isCustomMode ? customItems : catalogItems;
+        const sectionTitles = Array.from(new Set(flatItems.map(i => i.sectionTitle).filter(Boolean)));
+        type DraftItem = { name: string; quantity: string; unitPrice: string; originalPrice: string; discountPrice: string; discountAmount: string; kind?: "section" };
+        const stripSection = ({ sectionTitle: _s, ...rest }: (typeof flatItems)[number]): DraftItem => rest;
+        const items: DraftItem[] = sectionTitles.length < 2
+          ? flatItems.map(stripSection)
+          : [
+              // 섹션 제목이 비어 있는 항목은 맨 앞에 둠 (어느 프로젝트에도 속하지 않는 공통 항목)
+              ...flatItems.filter(i => !i.sectionTitle).map(stripSection),
+              ...sectionTitles.flatMap(title => [
+                { name: title, quantity: "", unitPrice: "", originalPrice: "", discountPrice: "", discountAmount: "", kind: "section" as const },
+                ...flatItems.filter(i => i.sectionTitle === title).map(stripSection),
+              ]),
+            ];
 
         const optionalItems = (isCustomMode ? [] : draft.optionalItems)
           .map(oi => {

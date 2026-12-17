@@ -8,6 +8,8 @@ export interface DocumentItem {
   originalPrice: string; // 정가 (아수)
   discountPrice: string; // 할인가 (선택, 비어있으면 정가가 최종 금액)
   discountAmount: string; // 할인금액 (선택, 입력 시 할인가 자동 계산)
+  // 'section'이면 금액 없는 섹션 제목 행 (여러 건을 한 문서로 묶을 때 프로젝트 구분용). 금액 필드는 비워둠
+  kind?: 'section';
 }
 
 export type NotesMode = 'list' | 'freeform';
@@ -93,8 +95,28 @@ export function parseAmount(str: string): number {
   return parseInt(numStr) || 0;
 }
 
+export function isSectionItem(item: Pick<DocumentItem, 'kind'>): boolean {
+  return item.kind === 'section';
+}
+
+// 섹션 제목 행 id → 그 섹션에 속한 항목(다음 섹션 제목 전까지)의 최종 금액 합계
+export function calcSectionSubtotals(items: DocumentItem[]): Map<string, number> {
+  const subtotals = new Map<string, number>();
+  let currentSectionId: string | null = null;
+  for (const item of items) {
+    if (isSectionItem(item)) {
+      currentSectionId = item.id;
+      subtotals.set(item.id, 0);
+    } else if (currentSectionId) {
+      subtotals.set(currentSectionId, (subtotals.get(currentSectionId) || 0) + getItemFinalPrice(item));
+    }
+  }
+  return subtotals;
+}
+
 // 항목의 최종 금액 (할인가가 있으면 할인가, 없으면 정가)
 export function getItemFinalPrice(item: DocumentItem): number {
+  if (isSectionItem(item)) return 0;
   const discountPrice = parseAmount(item.discountPrice);
   // 할인가가 0이면 0 반환 (무료)
   if (discountPrice === 0 && item.discountPrice) return 0;

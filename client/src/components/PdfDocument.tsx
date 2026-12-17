@@ -23,6 +23,8 @@ import {
   calcTotalFinal,
   calcTotalDiscount,
   hasAnyDiscount,
+  isSectionItem,
+  calcSectionSubtotals,
 } from '@/lib/types';
 
 // 폰트 등록 - Noto Sans KR (자체 호스팅: 예전 외부 CDN이 만료돼서 /public/fonts로 옮김)
@@ -261,6 +263,27 @@ const s = StyleSheet.create({
   thOrigPrice: { width: 65, textAlign: 'right', fontSize: 10, fontWeight: 600, color: '#555555' },
   thDiscAmount: { width: 65, textAlign: 'right', fontSize: 10, fontWeight: 600, color: '#555555' },
   thPrice: { width: 70, textAlign: 'right', fontSize: 10, fontWeight: 600, color: '#555555' },
+  // 섹션(여러 건 묶음) 제목 행과 섹션 소계 행
+  sectionRow: {
+    flexDirection: 'row',
+    backgroundColor: '#fdf6e3',
+    borderLeftWidth: 3,
+    borderLeftColor: GOLD,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eeeeee',
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    marginTop: 4,
+  },
+  sectionTitle: { flex: 1, fontSize: 10, fontWeight: 700, color: '#1a1a1a' },
+  sectionSubtotalRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: '#dddddd',
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+  },
+  sectionSubtotalText: { flex: 1, textAlign: 'right', fontSize: 10, fontWeight: 600, color: '#555555' },
   tdNo: { width: 28, textAlign: 'center', fontSize: 10, color: '#888888' },
   tdName: { flex: 1, textAlign: 'left', fontSize: 10, color: '#1a1a1a' },
   tdQty: { width: 50, textAlign: 'center', fontSize: 10, color: '#555555' },
@@ -631,6 +654,23 @@ export default function PdfDocument({ doc }: PdfDocumentProps) {
     : 0;
   const hasDirectDiscount = directDiscountAmount > 0;
 
+  // 섹션 제목 행이 있으면 항목 번호는 섹션 행을 건너뛰고 이어서 매기고, 각 섹션 끝에 소계를 표시
+  const sectionSubtotals = calcSectionSubtotals(doc.items);
+  const itemNumbers = new Map<string, number>();
+  let itemCounter = 0;
+  for (const item of doc.items) {
+    if (!isSectionItem(item)) itemNumbers.set(item.id, ++itemCounter);
+  }
+  // 섹션 id → 그 섹션의 마지막 행(소계를 붙일 위치) id
+  const sectionLastRowId = new Map<string, string>();
+  let openSectionId: string | null = null;
+  for (const item of doc.items) {
+    if (isSectionItem(item)) openSectionId = item.id;
+    if (openSectionId) sectionLastRowId.set(openSectionId, item.id);
+  }
+  const subtotalAfterRow = new Map<string, string>(); // 행 id → 소계를 표시할 섹션 id
+  sectionLastRowId.forEach((rowId, sectionId) => subtotalAfterRow.set(rowId, sectionId));
+
   // 단가가 입력된 항목이 하나라도 있는지 확인
   const hasAnyUnitPrice = doc.items.some(item => item.unitPrice && item.unitPrice.trim() !== '');
   
@@ -783,15 +823,36 @@ export default function PdfDocument({ doc }: PdfDocumentProps) {
           </View>
 
           {/* Body */}
-          {doc.items.map((item: DocumentItem, idx: number) => {
+          {doc.items.map((item: DocumentItem) => {
+            const subtotalSectionId = subtotalAfterRow.get(item.id);
+            const subtotalRow = subtotalSectionId ? (
+              <View key={`${item.id}-subtotal`} style={s.sectionSubtotalRow}>
+                <Text style={s.sectionSubtotalText}>
+                  소계 {isProposal ? '약 ' : ''}{formatNumber(sectionSubtotals.get(subtotalSectionId) || 0)}
+                </Text>
+              </View>
+            ) : null;
+
+            if (isSectionItem(item)) {
+              return (
+                <View key={item.id}>
+                  <View style={s.sectionRow}>
+                    <Text style={s.sectionTitle}>{item.name || '-'}</Text>
+                  </View>
+                  {subtotalRow}
+                </View>
+              );
+            }
+
             const origAmt = parseAmount(item.originalPrice);
             const discountAmountVal = parseAmount(item.discountAmount || '');
             const finalAmt = getItemFinalPrice(item);
             const itemHasDiscount = discountAmountVal > 0 && origAmt > finalAmt;
 
             return (
-              <View key={item.id} style={s.tableRow}>
-                <Text style={s.tdNo}>{idx + 1}</Text>
+              <View key={item.id}>
+              <View style={s.tableRow}>
+                <Text style={s.tdNo}>{itemNumbers.get(item.id)}</Text>
                 <Text style={s.tdName}>{item.name || '-'}</Text>
                 <Text style={s.tdQty}>{item.quantity || 1}</Text>
                 {hasAnyUnitPrice && (
@@ -824,6 +885,8 @@ export default function PdfDocument({ doc }: PdfDocumentProps) {
                 ]}>
                   {finalAmt === 0 ? '무료' : (isProposal ? `약 ${formatNumber(finalAmt)}` : formatNumber(finalAmt))}
                 </Text>
+              </View>
+              {subtotalRow}
               </View>
             );
           })}
