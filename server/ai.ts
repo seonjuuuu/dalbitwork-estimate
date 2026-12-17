@@ -14,7 +14,21 @@ const draftSchema = z.object({
         quantity: z.number().int().min(1),
       })
     )
-    .describe("견적 합계에 포함되는 필수 품목 목록 (패키지 1개 등)"),
+    .describe("견적 합계에 포함되는 필수 품목 목록 (패키지 1개 등). customItems를 채웠다면 반드시 빈 배열."),
+  customItems: z
+    .array(
+      z.object({
+        name: z.string().describe("문의 내용에 적힌 항목명 그대로 (괄호 속 설명 포함, 예: \"일반 페이지 6개 (회사소개·제품·적용분야)\")"),
+        quantity: z.number().int().min(1).describe("문의에 단가×수량이 따로 적혀 있지 않으면 1"),
+        lineTotal: z.number().int().min(0).describe("이 항목의 합계 금액(원, 숫자만). 문의에 적힌 금액 그대로"),
+      })
+    )
+    .describe("문의 내용에 항목별 금액이 이미 적혀 있을 때만 채우는 품목 목록. 서비스 품목표와 무관하게 적힌 그대로 옮김. 그 외에는 빈 배열."),
+  statedTotal: z
+    .number()
+    .int()
+    .nullable()
+    .describe("문의 내용에 총 견적금액이 명시돼 있으면 그 금액(원, 숫자만). 없으면 null."),
   optionalItems: z
     .array(
       z.object({
@@ -86,6 +100,15 @@ export async function generateEstimateDraft(
         role: "user",
         content: `당신은 웹 에이전시 "달빛워크"의 ${docLabel} 초안을 작성하는 영업 보조입니다.
 아래 "고객 문의 내용"을 분석해서 ${docLabel} 초안에 필요한 정보를 추출하세요.
+
+# 먼저 판단: 항목별 금액이 이미 적혀 있는가?
+문의 내용이 이미 작성된 견적처럼 "항목명 + 금액"이 여러 줄 적혀 있다면(예: "메인 페이지 디자인 1,000,000원"), 아래 "견적 정책"의 패키지/품목표 규칙은 적용하지 말고 다음을 따르세요.
+- 적힌 항목을 하나도 빠짐없이, 적힌 순서와 이름·금액 그대로 customItems에 넣으세요. 금액을 바꾸거나 품목표 품목으로 바꾸지 마세요.
+- items와 optionalItems는 빈 배열로 두세요.
+- 총 견적금액이 적혀 있으면 statedTotal에 넣으세요. 붙여넣기 과정에서 섞인 듯한 의미 없는 조각(예: 항목명 없이 금액만 있는 줄, 앞 내용과 중복된 일부 문구)은 항목으로 넣지 말고, customItems 합계가 statedTotal과 일치하는지 확인하세요.
+- 제작 기간, 결제 조건(예: 계약금 50%·잔금 50%), 부가세·매출증빙 방식, 포함/불포함 사항(예: 약관 기본 포함) 같은 조건은 notes에 한 줄씩 옮기세요. 단, 고객사가 직접 결제하는 아임웹 요금제·도메인 비용 안내는 시스템이 따로 넣으므로 notes에 넣지 마세요.
+- projectName은 견적 제목에서 고객사명을 뺀 사업명(예: "홈페이지 리뉴얼")으로, platform은 적힌 플랫폼으로 하세요.
+항목별 금액이 적혀 있지 않은 일반 문의라면 customItems는 빈 배열, statedTotal은 null로 두고 아래 정책을 따르세요.
 
 # 견적 정책 (반드시 준수)
 - 서비스 품목표에서 분류(category)가 "패키지"인 항목은 홈페이지 제작 패키지 상품입니다. 문의 내용에 가장 적합한 패키지를 **정확히 1개만** 고르세요. 여러 패키지를 동시에 넣지 마세요. 패키지 항목의 quantity는 항상 1입니다.

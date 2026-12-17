@@ -942,7 +942,20 @@ export const appRouter = router({
         );
 
         const itemsByName = new Map(serviceItems.map(i => [i.name, i]));
-        const items = draft.items
+        // 문의에 항목별 금액이 이미 적혀 있으면(작성된 견적을 붙여넣은 경우) 품목표 대신 적힌 그대로 사용
+        const isCustomMode = draft.customItems.length > 0;
+        const customItems = draft.customItems.map(ci => {
+          const unitPriceNum = ci.lineTotal % ci.quantity === 0 ? ci.lineTotal / ci.quantity : null;
+          return {
+            name: ci.name,
+            quantity: String(ci.quantity),
+            unitPrice: unitPriceNum !== null ? unitPriceNum.toLocaleString("ko-KR") : "",
+            originalPrice: ci.lineTotal.toLocaleString("ko-KR"),
+            discountPrice: "",
+            discountAmount: "",
+          };
+        });
+        const catalogItems = isCustomMode ? [] : draft.items
           .map(di => {
             const match = itemsByName.get(di.serviceItemName);
             if (!match) return null;
@@ -958,8 +971,9 @@ export const appRouter = router({
             };
           })
           .filter((x): x is NonNullable<typeof x> => x !== null);
+        const items = isCustomMode ? customItems : catalogItems;
 
-        const optionalItems = draft.optionalItems
+        const optionalItems = (isCustomMode ? [] : draft.optionalItems)
           .map(oi => {
             const match = itemsByName.get(oi.serviceItemName);
             if (!match) return null;
@@ -985,7 +999,8 @@ export const appRouter = router({
         });
 
         // SEO 설정도 AI 판단에 맡기지 않고 항상 선택사항으로 추가 (10만원)
-        if (!optionalItems.some(oi => oi.name === "SEO 등록")) {
+        // 단, 작성된 견적을 그대로 옮긴 경우에는 고객에게 이미 제시한 구성을 바꾸지 않도록 추가하지 않음
+        if (!isCustomMode && !optionalItems.some(oi => oi.name === "SEO 등록")) {
           const seoCatalogItem = itemsByName.get("SEO 등록");
           optionalItems.push({
             id: nanoid(),
@@ -1015,9 +1030,21 @@ export const appRouter = router({
             ];
 
         // 추가 페이지 비용이 포함된 경우, 페이지 내용/구성에 따라 금액이 달라질 수 있음을 항상 고지
+        // AI가 이미 현금영수증(매출증빙) 조건을 옮겨 적었다면 고정 문구와 중복되지 않게 제외
+        const aiMentionsReceipt = draft.notes.some(n => n.includes("현금영수증"));
+        const fixedNotes = FIXED_POLICY_NOTES.filter(n => !(aiMentionsReceipt && n.startsWith("매출증빙")));
         const notes = items.some(i => i.name === "추가 페이지")
-          ? [...draft.notes, "추가 페이지 비용은 페이지당 15만원 기준으로 산정했으며, 실제 내용과 구성에 따라 금액은 변동될 수 있습니다.", ...FIXED_POLICY_NOTES]
-          : [...draft.notes, ...FIXED_POLICY_NOTES];
+          ? [...draft.notes, "추가 페이지 비용은 페이지당 15만원 기준으로 산정했으며, 실제 내용과 구성에 따라 금액은 변동될 수 있습니다.", ...fixedNotes]
+          : [...draft.notes, ...fixedNotes];
+
+        // 붙여넣은 견적의 총액과 옮긴 항목 합계가 다르면 담당자가 바로 알 수 있게 요약에 경고
+        let summary = draft.summary;
+        if (isCustomMode && draft.statedTotal !== null) {
+          const itemsTotal = draft.customItems.reduce((sum, ci) => sum + ci.lineTotal, 0);
+          if (itemsTotal !== draft.statedTotal) {
+            summary = `⚠️ 항목 합계(${itemsTotal.toLocaleString("ko-KR")}원)가 적힌 총액(${draft.statedTotal.toLocaleString("ko-KR")}원)과 다릅니다. 항목을 확인해주세요. ${summary}`;
+          }
+        }
 
         return {
           projectName: draft.projectName,
@@ -1026,7 +1053,7 @@ export const appRouter = router({
           items,
           optionalItems,
           notes,
-          summary: draft.summary,
+          summary,
         };
       }),
 
